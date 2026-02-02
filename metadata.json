@@ -1,0 +1,5 @@
+{
+  "name": "Class Interview Peer Evaluation System",
+  "description": "A dual-interface application for students to submit peer interview evaluations and teachers to aggregate grades and view qualitative feedback.",
+  "requestFramePermissions": []
+}
