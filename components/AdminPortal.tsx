@@ -1,20 +1,35 @@
-
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { EvaluationRecord, ClassSection } from '../types';
 import { getAllEvaluations, deleteEvaluation, updateEvaluation } from '../services/db';
 import { Trash2, Edit3, Save, X, Search, Filter, AlertTriangle } from 'lucide-react';
-import { RatingRow } from './StudentForm';
 
 const AdminPortal: React.FC = () => {
-  const [records, setRecords] = useState<EvaluationRecord[]>(() => getAllEvaluations());
+  const [records, setRecords] = useState<EvaluationRecord[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<EvaluationRecord | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterSection, setFilterSection] = useState<ClassSection | 'all'>('all');
 
+  const refreshRecords = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getAllEvaluations();
+      setRecords(data);
+    } catch (err) {
+      console.error('Failed to load evaluations:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshRecords();
+  }, [refreshRecords]);
+
   const filteredRecords = useMemo(() => {
     return records.filter(r => {
-      const matchSearch = 
+      const matchSearch =
         r.reviewerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         r.intervieweeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         r.interviewer2Name.toLowerCase().includes(searchTerm.toLowerCase());
@@ -23,10 +38,15 @@ const AdminPortal: React.FC = () => {
     }).sort((a, b) => b.timestamp - a.timestamp);
   }, [records, searchTerm, filterSection]);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this record? This action cannot be undone.')) {
-      deleteEvaluation(id);
-      setRecords(getAllEvaluations());
+      try {
+        await deleteEvaluation(id);
+        await refreshRecords();
+      } catch (err) {
+        console.error('Failed to delete evaluation:', err);
+        alert('Could not delete record.');
+      }
     }
   };
 
@@ -40,11 +60,16 @@ const AdminPortal: React.FC = () => {
     setEditForm(null);
   };
 
-  const saveEdit = () => {
+  const saveEdit = async () => {
     if (editForm) {
-      updateEvaluation(editForm);
-      setRecords(getAllEvaluations());
-      cancelEditing();
+      try {
+        await updateEvaluation(editForm);
+        await refreshRecords();
+        cancelEditing();
+      } catch (err) {
+        console.error('Failed to update evaluation:', err);
+        alert('Could not save changes.');
+      }
     }
   };
 
@@ -107,9 +132,9 @@ const AdminPortal: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-400">Section</label>
-              <select 
+              <select
                 value={editForm.section}
-                onChange={e => setEditForm({...editForm, section: e.target.value as ClassSection})}
+                onChange={e => setEditForm({ ...editForm, section: e.target.value as ClassSection })}
                 className="w-full border rounded p-2"
               >
                 <option value="101">101</option>
@@ -120,42 +145,42 @@ const AdminPortal: React.FC = () => {
             </div>
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-400">Reviewer</label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={editForm.reviewerName}
-                onChange={e => setEditForm({...editForm, reviewerName: e.target.value})}
+                onChange={e => setEditForm({ ...editForm, reviewerName: e.target.value })}
                 className="w-full border rounded p-2"
               />
             </div>
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-400">Interviewee</label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={editForm.intervieweeName}
-                onChange={e => setEditForm({...editForm, intervieweeName: e.target.value})}
+                onChange={e => setEditForm({ ...editForm, intervieweeName: e.target.value })}
                 className="w-full border rounded p-2"
               />
             </div>
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-400">2nd Interviewer</label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={editForm.interviewer2Name}
-                onChange={e => setEditForm({...editForm, interviewer2Name: e.target.value})}
+                onChange={e => setEditForm({ ...editForm, interviewer2Name: e.target.value })}
                 className="w-full border rounded p-2"
               />
             </div>
           </div>
 
           <div className="space-y-4">
-             <h4 className="font-bold border-b pb-2">Interviewee Scores</h4>
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-               {Object.keys(editForm.scores.interviewee).map((key) => (
-                 <div key={key} className="flex flex-col gap-1">
-                   <span className="text-xs text-slate-500 capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
-                   <input 
-                    type="number" min="1" max="10" 
-                    value={editForm.scores.interviewee[key as keyof typeof editForm.scores.interviewee]} 
+            <h4 className="font-bold border-b pb-2">Interviewee Scores</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {Object.keys(editForm.scores.interviewee).map((key) => (
+                <div key={key} className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-500 capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
+                  <input
+                    type="number" min="1" max="10"
+                    value={editForm.scores.interviewee[key as keyof typeof editForm.scores.interviewee]}
                     onChange={e => {
                       const val = parseInt(e.target.value) || 0;
                       setEditForm({
@@ -164,22 +189,22 @@ const AdminPortal: React.FC = () => {
                           ...editForm.scores,
                           interviewee: { ...editForm.scores.interviewee, [key]: val }
                         }
-                      })
+                      });
                     }}
                     className="border rounded p-1 w-20"
-                   />
-                 </div>
-               ))}
-             </div>
-             
-             <h4 className="font-bold border-b pb-2 mt-6">2nd Interviewer Scores</h4>
-             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-               {Object.keys(editForm.scores.interviewer2).map((key) => (
-                 <div key={key} className="flex flex-col gap-1">
-                   <span className="text-xs text-slate-500 capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
-                   <input 
-                    type="number" min="1" max="10" 
-                    value={editForm.scores.interviewer2[key as keyof typeof editForm.scores.interviewer2]} 
+                  />
+                </div>
+              ))}
+            </div>
+
+            <h4 className="font-bold border-b pb-2 mt-6">2nd Interviewer Scores</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {Object.keys(editForm.scores.interviewer2).map((key) => (
+                <div key={key} className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-500 capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
+                  <input
+                    type="number" min="1" max="10"
+                    value={editForm.scores.interviewer2[key as keyof typeof editForm.scores.interviewer2]}
                     onChange={e => {
                       const val = parseInt(e.target.value) || 0;
                       setEditForm({
@@ -188,22 +213,22 @@ const AdminPortal: React.FC = () => {
                           ...editForm.scores,
                           interviewer2: { ...editForm.scores.interviewer2, [key]: val }
                         }
-                      })
+                      });
                     }}
                     className="border rounded p-1 w-20"
-                   />
-                 </div>
-               ))}
-             </div>
+                  />
+                </div>
+              ))}
+            </div>
 
-             <div className="mt-6">
-                <label className="block text-sm font-bold text-slate-700 mb-2">Comments</label>
-                <textarea 
-                  value={editForm.comments}
-                  onChange={e => setEditForm({...editForm, comments: e.target.value})}
-                  className="w-full border rounded p-3 h-24 italic"
-                />
-             </div>
+            <div className="mt-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">Comments</label>
+              <textarea
+                value={editForm.comments}
+                onChange={e => setEditForm({ ...editForm, comments: e.target.value })}
+                className="w-full border rounded p-3 h-24 italic"
+              />
+            </div>
           </div>
         </div>
       ) : (
@@ -220,11 +245,16 @@ const AdminPortal: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredRecords.length > 0 ? filteredRecords.map((r) => {
-                  // FIX: Explicitly cast the spread array to number[] to avoid 'unknown' type issues with arithmetic operations (line 225)
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-20 text-center text-slate-400 italic">
+                      Loading evaluations from Supabase...
+                    </td>
+                  </tr>
+                ) : filteredRecords.length > 0 ? filteredRecords.map((r) => {
                   const allScores = [...Object.values(r.scores.interviewee), ...Object.values(r.scores.interviewer2)] as number[];
                   const avg = (allScores.reduce((a, b) => a + b, 0) / allScores.length).toFixed(1);
-                  
+
                   return (
                     <tr key={r.id} className="hover:bg-slate-50 transition-colors group">
                       <td className="px-6 py-4">
@@ -243,13 +273,13 @@ const AdminPortal: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button 
+                          <button
                             onClick={() => startEditing(r)}
                             className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
-                          <button 
+                          <button
                             onClick={() => handleDelete(r.id)}
                             className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
                           >
