@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import { ClassSection, EvaluationRecord, EvaluationScores } from '../types';
 import { saveEvaluation } from '../services/db';
@@ -29,6 +28,7 @@ const StudentForm: React.FC = () => {
   const [scores, setScores] = useState<EvaluationScores>(INITIAL_SCORES);
   const [comments, setComments] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleScoreChange = (role: 'interviewee' | 'interviewer2', key: string, value: number) => {
@@ -53,12 +53,15 @@ const StudentForm: React.FC = () => {
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isFormValid()) {
       setError('Please fill in all required fields and complete all evaluation ratings.');
       return;
     }
+
+    setError(null);
+    setSubmitting(true);
 
     const record: EvaluationRecord = {
       id: crypto.randomUUID(),
@@ -71,9 +74,16 @@ const StudentForm: React.FC = () => {
       comments,
     };
 
-    saveEvaluation(record);
-    setSubmitted(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      await saveEvaluation(record);
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      console.error('Failed to save evaluation:', err);
+      setError('Could not submit evaluation to the server. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -236,9 +246,10 @@ const StudentForm: React.FC = () => {
           <div className="pt-4">
             <button
               type="submit"
-              className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all transform hover:-translate-y-1 active:scale-95"
+              disabled={submitting}
+              className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-indigo-700 disabled:opacity-50 shadow-lg shadow-indigo-100 transition-all transform hover:-translate-y-1 active:scale-95"
             >
-              Submit Evaluation
+              {submitting ? 'Submitting...' : 'Submit Evaluation'}
             </button>
             <p className="text-center text-slate-500 text-xs mt-4">
               All ratings are on a scale of 1-10 (10 being highest). Results are private and viewed only by the teacher.
