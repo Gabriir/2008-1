@@ -1,6 +1,5 @@
-
-import React, { useState, useMemo } from 'react';
-import { ClassSection, StudentSummary } from '../types';
+import React, { useState, useMemo, useEffect } from 'react';
+import { ClassSection, EvaluationRecord, StudentSummary } from '../types';
 import { getEvaluationsBySection, getUniqueStudentsBySection } from '../services/db';
 import { Filter, User, BarChart3, MessageSquare, GraduationCap } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
@@ -8,20 +7,43 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 const TeacherDashboard: React.FC = () => {
   const [selectedSection, setSelectedSection] = useState<ClassSection>('101');
   const [selectedStudent, setSelectedStudent] = useState<string>('');
+  const [students, setStudents] = useState<string[]>([]);
+  const [sectionRecords, setSectionRecords] = useState<EvaluationRecord[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
-  const students = useMemo(() => {
-    return getUniqueStudentsBySection(selectedSection);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+
+    Promise.all([
+      getUniqueStudentsBySection(selectedSection),
+      getEvaluationsBySection(selectedSection),
+    ])
+      .then(([uniqueStudents, records]) => {
+        if (!active) return;
+        setStudents(uniqueStudents);
+        setSectionRecords(records);
+      })
+      .catch((err) => {
+        console.error('Failed to load teacher dashboard data:', err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [selectedSection]);
 
   const summary = useMemo((): StudentSummary | null => {
     if (!selectedStudent) return null;
 
-    const records = getEvaluationsBySection(selectedSection);
     const scoresPool: number[] = [];
     const comments: string[] = [];
     const searchName = selectedStudent.trim().toLowerCase();
 
-    records.forEach(r => {
+    sectionRecords.forEach(r => {
       const interviewee = r.intervieweeName.trim().toLowerCase();
       const interviewer2 = r.interviewer2Name.trim().toLowerCase();
 
@@ -30,13 +52,13 @@ const TeacherDashboard: React.FC = () => {
         scoresPool.push(...Object.values(r.scores.interviewee));
         if (r.comments) comments.push(r.comments);
       }
-      
+
       // Check if student was 2nd interviewer (Case Insensitive)
       if (interviewer2 === searchName) {
         scoresPool.push(...Object.values(r.scores.interviewer2));
         // Avoid duplicate comments if they comment on both roles in same form
         if (r.comments && interviewee !== searchName) {
-           comments.push(r.comments);
+          comments.push(r.comments);
         }
       }
     });
@@ -55,7 +77,7 @@ const TeacherDashboard: React.FC = () => {
       comments: Array.from(new Set(comments)), // Deduplicate
       totalQuestionsAnswered: scoresPool.length,
     };
-  }, [selectedStudent, selectedSection]);
+  }, [selectedStudent, sectionRecords]);
 
   const chartData = useMemo(() => {
     if (!summary) return [];
@@ -100,10 +122,11 @@ const TeacherDashboard: React.FC = () => {
             </label>
             <select
               value={selectedStudent}
+              disabled={loading}
               onChange={(e) => setSelectedStudent(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-60"
             >
-              <option value="">-- Choose a student --</option>
+              <option value="">{loading ? 'Loading students...' : '-- Choose a student --'}</option>
               {students.map(name => (
                 <option key={name} value={name}>{name}</option>
               ))}
@@ -151,7 +174,7 @@ const TeacherDashboard: React.FC = () => {
                 <MessageSquare className="w-5 h-5 text-indigo-600" />
                 <h4 className="text-xl font-bold text-slate-900">Qualitative Feedback</h4>
               </div>
-              
+
               {summary.comments.length > 0 ? (
                 <div className="space-y-4">
                   {summary.comments.map((comment, idx) => (
@@ -216,9 +239,13 @@ const TeacherDashboard: React.FC = () => {
         <div className="bg-white py-20 px-4 rounded-2xl shadow-sm border border-slate-200 text-center">
           <div className="max-w-md mx-auto">
             <User className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-slate-800 mb-2">No Data Selected</h3>
+            <h3 className="text-xl font-bold text-slate-800 mb-2">
+              {loading ? 'Loading Evaluations...' : 'No Data Selected'}
+            </h3>
             <p className="text-slate-500">
-              Select a class section and then choose a student from the dropdown to see their aggregated performance metrics and peer comments.
+              {loading
+                ? 'Fetching records from Supabase...'
+                : 'Select a class section and then choose a student from the dropdown to see their aggregated performance metrics and peer comments.'}
             </p>
           </div>
         </div>
